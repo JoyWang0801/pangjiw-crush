@@ -1,5 +1,5 @@
 export class Board {
-  constructor(scene) {
+  constructor(scene, connectSystem) {
     this.scene = scene;
     this.gridSize = 8;
     this.tileTypes = 5;
@@ -17,6 +17,10 @@ export class Board {
     this.boardGraphics = null;
     // Tracks the one cell that is currently highlighted by the player.
     this.selectedCell = null;
+    // External ConnectSystem handles path/rule logic; Board only renders.
+    this.connectSystem = connectSystem || null;
+    this.pathGraphics = null; // visuals for the current path
+    this.minConnect = 3; // fallback minimum length to trigger a match
     this.boardX = 0;
     this.boardY = 0;
     this.cellSize = 0;
@@ -243,6 +247,10 @@ export class Board {
     if (this.selectedCell) {
       this.applySelection(this.selectedCell.row, this.selectedCell.col);
     }
+    // ensure path visuals reflect external connectSystem state (if any)
+    if (this.connectSystem && this.connectSystem.path.length > 0) {
+      this.updatePathVisuals();
+    }
   }
 
   getTileEntry(row, col) {
@@ -315,7 +323,7 @@ export class Board {
 
     this.clearSelection();
 
-    entry.sprite.setTint(0xffffcc);
+    // entry.sprite.setTint(0xffffcc);
     entry.sprite.setScale(entry.baseScale * 1.12);
     entry.sprite.setDepth(20);
 
@@ -326,6 +334,17 @@ export class Board {
     };
 
     return this.selectedCell;
+  }
+
+  clearPathSelections(path) {
+    for (const cell of path) {
+      const entry = this.getTileEntry(cell.row, cell.col);
+      if (entry) {
+        entry.sprite.clearTint();
+        entry.sprite.setScale(entry.baseScale);
+        entry.sprite.setDepth(10);
+      }
+    }
   }
 
   getCellTopLeft(row, col) {
@@ -344,5 +363,91 @@ export class Board {
       x: topLeft.x + this.cellSize / 2,
       y: topLeft.y + this.cellSize / 2,
     };
+  }
+  // Start the path by delegating rule checks to ConnectSystem (Board only updates visuals)
+  startPath(row, col) {
+    if (!this.connectSystem) return;
+    const tileType = this.getTile(row, col);
+    this.connectSystem.start({ row, col, tileType });
+    this.updatePathVisuals();
+  }
+
+  // Try to extend the path: handle backtrack locally, delegate canAdd to ConnectSystem
+  extendPath(row, col) {
+    if (!this.connectSystem) return;
+
+    const cell = { row, col, tileType: this.getTile(row, col) };
+
+    // backtrack
+    if (this.connectSystem.canBacktrack(cell)) {
+      const removed = this.connectSystem.backtrack();
+      // restore visuals for removed
+      const entry = this.getTileEntry(removed.row, removed.col);
+      if (entry) {
+        entry.sprite.clearTint();
+        entry.sprite.setScale(entry.baseScale);
+        entry.sprite.setDepth(10);
+      }
+      this.updatePathVisuals();
+      return;
+    }
+
+    // try to add via ConnectSystem rules
+    if (this.connectSystem.tryAdd(cell)) {
+      this.updatePathVisuals();
+    }
+  }
+
+  // Finish path: if valid, remove tiles (Board handles visuals and grid mutations), else restore
+  finishPath() {
+    if (!this.connectSystem) return;
+
+    if (this.connectSystem.isValidPath()) {
+      const path = this.connectSystem.path.slice();
+      for (const p of path) {
+        const entry = this.getTileEntry(p.row, p.col);
+        if (entry) entry.sprite.destroy();
+        this.grid[p.row][p.col] = -1;
+      }
+      // TODO: notify ConnectSystem or Game to apply gravity/refill and scoring
+    } else {
+      // restore visuals
+      this.clearPathSelections(this.connectSystem.path);
+    }
+
+    this.connectSystem.reset();
+    if (this.pathGraphics) this.pathGraphics.clear();
+  }
+
+  // Draw the path visuals from ConnectSystem.path
+  updatePathVisuals() {
+    if (!this.connectSystem) return;
+    const path = this.connectSystem.path;
+    if (!this.pathGraphics) {
+      this.pathGraphics = this.scene.add.graphics();
+      this.pathGraphics.setDepth(5);
+    }
+    this.pathGraphics.clear();
+    if (!path || path.length === 0) return;
+
+    this.pathGraphics.lineStyle(8, 0xffd166, 0.9);
+    const centers = path.map((p) => this.getCellCenter(p.row, p.col));
+    this.pathGraphics.beginPath();
+    for (let i = 0; i < centers.length; i++) {
+      const c = centers[i];
+      if (i === 0) this.pathGraphics.moveTo(c.x, c.y);
+      else this.pathGraphics.lineTo(c.x, c.y);
+    }
+    this.pathGraphics.strokePath();
+
+    // Highlight nodes
+    for (const p of path) {
+      const entry = this.getTileEntry(p.row, p.col);
+      if (entry) {
+        entry.sprite.setTint(0xfff1c8);
+        entry.sprite.setScale(entry.baseScale * 1.08);
+        entry.sprite.setDepth(30);
+      }
+    }
   }
 }

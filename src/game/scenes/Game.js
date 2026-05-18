@@ -1,5 +1,6 @@
 import { Scene } from "phaser";
 import { Board } from "../match_three/Board";
+import { ConnectSystem } from "../match_three/ConnectSystem";
 /*
 Plan:
 我建议你按这个规则做：
@@ -78,7 +79,7 @@ export class Game extends Scene {
 
     // Title text helps confirm that the scene is working while you prototype.
     this.titleText = this.add
-      .text(512, 48, "Candy Crush board prototype", {
+      .text(512, 48, "Pangjiw Crush board prototype", {
         fontFamily: "Arial Black",
         fontSize: "28px",
         color: "#ffffff",
@@ -88,7 +89,8 @@ export class Game extends Scene {
       })
       .setOrigin(0.5);
 
-    const board = new Board(this);
+    this.connectSystem = new ConnectSystem();
+    const board = new Board(this, this.connectSystem);
     this.board = board;
 
     // This message tells the player the board now expects a first tap before any line logic.
@@ -125,23 +127,36 @@ export class Game extends Scene {
 
     // Listen for the first press so we can select the starting cell.
     this.scale.on("resize", this.handleResize);
-    // Map pointer clicks to board cells and update the selection state.
+    // Pointer handlers for drag-to-connect interaction.
     this.input.on("pointerdown", (pointer) => {
       const cell = this.board.getCellAtPoint(pointer.x, pointer.y);
 
       if (!cell) {
-        // Clicking outside the board cancels the current selection.
         this.board.clearSelection();
         this.footerText.setText("Click one item to select a starting cell");
         return;
       }
 
-      // Clicking a cell highlights it and shows which item type is selected.
-      this.board.applySelection(cell.row, cell.col);
+      // Start a new path at the touched cell (Board delegates rules to ConnectSystem)
+      this.board.startPath(cell.row, cell.col);
       this.footerText.setText(
-        `Selected: row ${cell.row + 1}, col ${cell.col + 1}, type ${cell.tileType}`,
+        `Drag to connect same-type items (selected: row ${cell.row + 1}, col ${cell.col + 1})`,
       );
     });
+
+    // Pointer move extends the path while the player drags.
+    this.input.on("pointermove", (pointer) => {
+      const cell = this.board.getCellAtPoint(pointer.x, pointer.y);
+      if (!cell) return;
+      this.board.extendPath(cell.row, cell.col);
+    });
+
+    // Pointer up ends the path and resolves matches.
+    this.input.on("pointerup", () => {
+      this.board.finishPath();
+      this.footerText.setText("Click one item to select a starting cell");
+    });
+
     // Clean up the resize listener when the scene closes.
     this.events.once("shutdown", () => {
       this.scale.off("resize", this.handleResize);
