@@ -6,9 +6,12 @@ import { BoardRenderer } from "./BoardRenderer.js";
  * Provides a unified interface for the game scene
  */
 export class Board {
-  constructor(scene, connectSystem) {
+  constructor(scene, connectSystem, scoreSystem, timer = null) {
     this.scene = scene;
     this.connectSystem = connectSystem || null;
+    this.scoreSystem = scoreSystem || null;
+    this.timer = timer || null;
+    this.isResolving = false;
 
     // Separate state and rendering concerns
     this.state = new BoardState();
@@ -51,14 +54,14 @@ export class Board {
 
   // Path interaction methods
   startPath(row, col) {
-    if (!this.connectSystem) return;
+    if (!this.connectSystem || this.isResolving) return;
     const tileType = this.getTile(row, col);
     this.connectSystem.start({ row, col, tileType });
     this.updatePathVisuals();
   }
 
   extendPath(row, col) {
-    if (!this.connectSystem) return;
+    if (!this.connectSystem || this.isResolving) return;
 
     const cell = { row, col, tileType: this.getTile(row, col) };
 
@@ -82,27 +85,43 @@ export class Board {
     }
   }
 
-  finishPath() {
-    if (!this.connectSystem) return;
-
+  async finishPath() {
+    if (!this.connectSystem || this.isResolving) return;
+    this.renderer.clearPathVisuals();
     if (this.connectSystem.isValidPath()) {
       const path = this.connectSystem.path.slice();
-      // Remove sprites
-      this.renderer.removeTileSprites(path);
-      // Mark grid as removed
-      this.state.removeTiles(path);
-      // Collapse columns and regenerate missing items
-      this.state.applyGravity();
-      // Rebuild the board visuals from the updated state
-      this.renderer.layout(this.scene.scale.width, this.scene.scale.height);
-      // TODO: notify Game to apply gravity/refill and scoring
+      this.isResolving = true;
+
+      try {
+        await this.renderer.animateRemoval(path);
+
+        // Mark grid as removed
+        this.state.removeTiles(path);
+
+        // Collapse columns and regenerate missing items
+        const changedCells = this.state.applyGravity();
+        // Add score and time bonuses based on the path length
+        if (this.scoreSystem) {
+          this.scoreSystem.addPathScore(path.length);
+        }
+        if (this.scene.ui && this.scoreSystem) {
+          this.scene.ui.setScore(this.scoreSystem.getScore());
+        }
+        if (this.timer && path.length > 4) {
+          this.timer.addTime(Math.min(8, Math.floor(path.length * 1.2)));
+        }
+
+        // Animate falling tiles and new tiles from the top
+        await this.renderer.animateGravity(changedCells);
+      } finally {
+        this.isResolving = false;
+      }
     } else {
       // restore visuals
       this.renderer.clearPathSelections(this.connectSystem.path);
     }
 
     this.connectSystem.reset();
-    this.renderer.clearPathVisuals();
   }
 
   updatePathVisuals() {

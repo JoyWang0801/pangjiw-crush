@@ -4,7 +4,7 @@
  */
 export class BoardState {
   constructor() {
-    this.gridSize = 8;
+    this.gridSize = 7;
     this.tileTypes = 5;
     this.minCellSize = 28;
     this.maxCellSize = 104;

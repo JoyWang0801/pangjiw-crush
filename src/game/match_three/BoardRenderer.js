@@ -22,6 +22,35 @@ export class BoardRenderer {
     this.scene.scale.on("resize", this.handleResize);
   }
 
+  getCellKey(row, col) {
+    return `${row}:${col}`;
+  }
+
+  createTileEntry(row, col, tileType, x, y) {
+    const jiwKey = this.boardState.getJiwKey(tileType);
+    const sprite = this.scene.add.image(x, y, jiwKey);
+
+    const maxSpriteSize = Math.max(
+      20,
+      Math.floor(this.boardState.cellSize * this.boardState.spriteFillRatio),
+    );
+    const scale = Math.min(
+      maxSpriteSize / sprite.width,
+      maxSpriteSize / sprite.height,
+    );
+
+    sprite.setScale(scale);
+    sprite.setDepth(10);
+
+    return {
+      sprite,
+      row,
+      col,
+      tileType,
+      baseScale: scale,
+    };
+  }
+
   destroy() {
     this.scene.scale.off("resize", this.handleResize);
     this.clearDisplayObjects();
@@ -120,36 +149,10 @@ export class BoardRenderer {
       for (let col = 0; col < this.boardState.gridSize; col++) {
         // Find the tile data and the center point for this cell.
         const tileType = this.boardState.getTile(row, col);
-        const jiwKey = this.boardState.getJiwKey(tileType);
         const { x, y } = this.boardState.getCellCenter(row, col);
 
-        // Create the visible candy/item sprite for this grid position.
-        const pangjie = this.scene.add.image(x, y, jiwKey);
-
-        // Let the item grow with the cell size, while still leaving a small margin.
-        // Defines the maximum visible size of each item inside its cell.
-        const maxSpriteSize = Math.max(
-          20,
-          Math.floor(
-            this.boardState.cellSize * this.boardState.spriteFillRatio,
-          ),
-        );
-        // Scales the image to fit its cell without stretching it.
-        const scale = Math.min(
-          maxSpriteSize / pangjie.width,
-          maxSpriteSize / pangjie.height,
-        );
-
-        pangjie.setScale(scale);
-        pangjie.setDepth(10);
         // Store the sprite and its original scale so selection can highlight and restore it later.
-        rowTiles.push({
-          sprite: pangjie,
-          row,
-          col,
-          tileType,
-          baseScale: scale,
-        });
+        rowTiles.push(this.createTileEntry(row, col, tileType, x, y));
       }
 
       this.tiles.push(rowTiles);
@@ -258,7 +261,141 @@ export class BoardRenderer {
       const entry = this.getTileEntry(p.row, p.col);
       if (entry) {
         entry.sprite.destroy();
+        this.tiles[p.row][p.col] = null;
       }
     }
+  }
+
+  animateRemoval(path) {
+    if (!path || path.length === 0) {
+      return Promise.resolve();
+    }
+
+    const duration = 180;
+    const entries = [];
+
+    for (const cell of path) {
+      const entry = this.getTileEntry(cell.row, cell.col);
+      if (entry && entry.sprite && !entry.sprite.destroyed) {
+        entries.push(entry);
+      }
+    }
+
+    if (entries.length === 0) {
+      return Promise.resolve();
+    }
+
+    return new Promise((resolve) => {
+      for (const entry of entries) {
+        this.scene.tweens.add({
+          targets: entry.sprite,
+          scale: 0,
+          alpha: 0,
+          duration,
+          ease: "Back.In",
+        });
+      }
+
+      this.scene.time.delayedCall(duration, () => {
+        for (const entry of entries) {
+          if (entry.sprite && !entry.sprite.destroyed) {
+            entry.sprite.destroy();
+          }
+          this.tiles[entry.row][entry.col] = null;
+        }
+
+        resolve();
+      });
+    });
+  }
+
+  animateGravity(changedCells) {
+    if (!changedCells || changedCells.length === 0) {
+      return Promise.resolve();
+    }
+
+    const moveDuration = 220;
+    const spawnDuration = 180;
+    const moveChanges = changedCells.filter(
+      (cell) => cell.fromRow !== undefined,
+    );
+    const newChanges = changedCells.filter((cell) => cell.isNew);
+    const moveMap = new Map();
+
+    for (const change of moveChanges) {
+      moveMap.set(this.getCellKey(change.fromRow, change.col), change);
+    }
+
+    const nextTiles = Array.from({ length: this.boardState.gridSize }, () =>
+      Array(this.boardState.gridSize).fill(null),
+    );
+
+    for (const row of this.tiles) {
+      for (const entry of row) {
+        if (!entry || !entry.sprite || entry.sprite.destroyed) {
+          continue;
+        }
+
+        const sourceKey = this.getCellKey(entry.row, entry.col);
+        const moveChange = moveMap.get(sourceKey);
+
+        if (moveChange) {
+          const target = this.boardState.getCellCenter(
+            moveChange.toRow,
+            moveChange.col,
+          );
+
+          this.scene.tweens.add({
+            targets: entry.sprite,
+            x: target.x,
+            y: target.y,
+            duration: moveDuration,
+            ease: "Cubic.Out",
+          });
+
+          entry.row = moveChange.toRow;
+          entry.col = moveChange.col;
+          entry.tileType = moveChange.tileType;
+          nextTiles[moveChange.toRow][moveChange.col] = entry;
+        } else {
+          nextTiles[entry.row][entry.col] = entry;
+        }
+      }
+    }
+
+    return new Promise((resolve) => {
+      this.scene.time.delayedCall(moveDuration, () => {
+        for (const change of newChanges) {
+          const target = this.boardState.getCellCenter(change.row, change.col);
+          const startY = target.y - this.boardState.cellSize * 1.35;
+          const entry = this.createTileEntry(
+            change.row,
+            change.col,
+            change.tileType,
+            target.x,
+            startY,
+          );
+
+          entry.sprite.setAlpha(0);
+          entry.sprite.setScale(entry.baseScale * 0.7);
+
+          this.scene.tweens.add({
+            targets: entry.sprite,
+            y: target.y,
+            alpha: 1,
+            scale: entry.baseScale,
+            duration: spawnDuration,
+            ease: "Back.Out",
+          });
+
+          nextTiles[change.row][change.col] = entry;
+        }
+
+        this.scene.time.delayedCall(spawnDuration, () => {
+          this.tiles = nextTiles;
+          resolve();
+        });
+      });
+    });
   }
 }

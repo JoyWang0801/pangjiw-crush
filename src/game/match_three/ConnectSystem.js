@@ -44,10 +44,6 @@ export class ConnectSystem {
     return false;
   }
 
-  //   add(cell) {
-  //     this.path.push(cell);
-  //   }
-
   canBacktrack(cell) {
     if (this.path.length < 2) return false;
 

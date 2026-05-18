@@ -1,4 +1,6 @@
 import { Game as MainGame } from "./scenes/Game";
+import { Start } from "./scenes/Start";
+import { Gameover } from "./scenes/Gameover";
 import { AUTO, Game, Scale } from "phaser";
 
 // Find out more information about the Game Config at:
@@ -13,7 +15,7 @@ const config = {
     mode: Scale.RESIZE,
     autoCenter: Scale.CENTER_BOTH,
   },
-  scene: [MainGame],
+  scene: [Start, MainGame, Gameover],
 };
 
 const StartGame = (parent) => {
