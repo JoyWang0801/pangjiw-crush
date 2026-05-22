@@ -77,17 +77,12 @@ export class GameUI {
   // Footer hint text shown at the bottom of the screen.
   createFooter() {
     this.footerText = this.scene.add
-      .text(
-        512,
-        714,
-        "Click one item to select a starting cell and drag to move to the next cell",
-        {
-          fontFamily: "Arial",
-          fontSize: "18px",
-          color: COLORS.ui.footer,
-          align: "center",
-        },
-      )
+      .text(512, 714, "@Jizhua0801", {
+        fontFamily: "Arial",
+        fontSize: "18px",
+        color: COLORS.ui.footer,
+        align: "center",
+      })
       .setOrigin(0.5);
   }
 
@@ -197,7 +192,7 @@ export class GameUI {
     const sidePadding = Math.floor(width * 0.04);
     const topPadding = Math.floor(height * 0.02);
     const viewportRatio = height / Math.max(1, width);
-    const headerGapScale = Math.max(1.7, (1 + viewportRatio) * viewportRatio);
+    const headerGapScale = Math.max(1.7, viewportRatio * viewportRatio);
     const headerGap = Math.floor(height * 0.01 * headerGapScale);
     const hudBoardGapRatio = Math.min(
       0.015,
@@ -466,13 +461,6 @@ export class GameUI {
     }
   }
 
-  // Update the helper text at the bottom of the screen.
-  setFooterText(text) {
-    if (this.footerText) {
-      this.footerText.setText(text);
-    }
-  }
-
   // Show or hide the pause overlay.
   setPaused(isPaused) {
     if (this.pauseOverlay) {
@@ -485,8 +473,6 @@ export class GameUI {
     if (this.pauseOverlay) {
       this.pauseOverlay.setVisible(false);
     }
-
-    this.setFooterText("Time's up! Refresh to play again.");
   }
 
   // Destroy all UI objects when the scene shuts down.

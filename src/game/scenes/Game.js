@@ -87,15 +87,11 @@ export class Game extends Scene {
 
       if (!cell) {
         this.board.clearSelection();
-        this.ui.setFooterText("Click one item to select a starting cell");
         return;
       }
 
       // Start a new path at the touched cell (Board delegates rules to ConnectSystem)
       this.board.startPath(cell.row, cell.col);
-      this.ui.setFooterText(
-        `Drag to connect same-type items (selected: row ${cell.row + 1}, col ${cell.col + 1})`,
-      );
     });
 
     // Pointer move extends the path while the player drags.
