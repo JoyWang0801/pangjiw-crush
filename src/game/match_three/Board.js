@@ -23,10 +23,12 @@ export class Board {
     this.scene.events.once("shutdown", this.destroy, this);
   }
 
+  // Tear down the renderer when the scene closes.
   destroy() {
     this.renderer.destroy();
   }
 
+  // Rebuild the board for the current viewport.
   layout(width, height) {
     this.renderer.layout(width, height);
   }
@@ -53,6 +55,7 @@ export class Board {
   }
 
   // Path interaction methods
+  // Start a new path from the selected cell.
   startPath(row, col) {
     if (!this.connectSystem || this.isResolving) return;
     const tileType = this.getTile(row, col);
@@ -60,6 +63,7 @@ export class Board {
     this.updatePathVisuals();
   }
 
+  // Extend the active path or backtrack from it.
   extendPath(row, col) {
     if (!this.connectSystem || this.isResolving) return;
 
@@ -85,6 +89,7 @@ export class Board {
     }
   }
 
+  // Resolve the path, animate removals, and apply gravity.
   async finishPath() {
     if (!this.connectSystem || this.isResolving) return;
     this.renderer.clearPathVisuals();
@@ -124,6 +129,7 @@ export class Board {
     this.connectSystem.reset();
   }
 
+  // Refresh the visual path overlay from ConnectSystem state.
   updatePathVisuals() {
     if (!this.connectSystem) return;
     this.renderer.updatePathVisuals(this.connectSystem.path);

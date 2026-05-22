@@ -10,12 +10,11 @@ export class Timer {
     this.text = this.scene.add
       .text(0, 0, this.formatTime(this.remaining), {
         fontFamily: "Arial Black",
-        fontSize: "24px",
-        color: "#ffffff",
-        stroke: "#000000",
-        strokeThickness: 4,
+        fontSize: "32px",
+        color: "#7a3652",
       })
-      .setOrigin(1, 0.5);
+      .setOrigin(0, 0.5)
+      .setDepth(31);
 
     this.countdownEvent = this.scene.time.addEvent({
       delay: 1000,
@@ -28,11 +27,16 @@ export class Timer {
   formatTime(totalSeconds) {
     const minutes = Math.floor(totalSeconds / 60);
     const seconds = totalSeconds % 60;
-    return `Time: ${minutes}:${String(seconds).padStart(2, "0")}`;
+    return `${minutes}:${String(seconds).padStart(2, "0")}`;
   }
 
-  layout(width, height) {
+  layout(width, height, x = null, y = null) {
     if (!this.text) return;
+
+    if (x !== null && y !== null) {
+      this.text.setPosition(x, y);
+      return;
+    }
 
     this.text.setPosition(
       width - Math.max(24, width * 0.04),

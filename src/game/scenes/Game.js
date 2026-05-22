@@ -5,17 +5,34 @@ import { GameUI } from "../match_three/GameUI";
 import { ScoreSystem } from "../match_three/ScoreSystem";
 import { Timer } from "../match_three/Timer";
 
+/*
+TODO List:
+0. 支持触屏
+1. 改暂停的图片
+2. 加个结尾的popup图片 酌情考虑要不要加入rank系统
+3. 结尾的popup加个再来一局按钮可以重新开始游戏
+4. 丰富游戏ui，比如下方时间进度条，分数增加动画 
+5. 加入音效和背景音乐
+6. 美化界面，增加一些粒子特效
+7. responsive design，适配不同屏幕尺寸
+8. 加入彩蛋，比如班戟小时候视频
+9. 制作图片素材
+ */
 export class Game extends Scene {
   constructor() {
     // Scene name used by Phaser to identify and manage this screen.
     super("Game");
   }
 
+  // Load all image assets used by the scene.
   preload() {
     // Load assets before create() runs so the scene can safely use them.
     this.load.setPath("assets");
 
-    this.load.image("background", "bg.png");
+    this.load.image("banner", "banner.png");
+    this.load.image("pause_button", "pause_button.png");
+    this.load.image("timer", "timer.png");
+    this.load.image("score", "score.png");
     this.load.image("jiw-0", "jiw-0.png");
     this.load.image("jiw-1", "jiw-1.png");
     this.load.image("jiw-2", "jiw-2.png");
@@ -23,6 +40,7 @@ export class Game extends Scene {
     this.load.image("jiw-4", "jiw-4.png");
   }
 
+  // Wire the timer, board, UI, and input handlers together.
   create() {
     // this.input.mouse.disableContextMenu();
     this.isGameOver = false;
@@ -38,13 +56,20 @@ export class Game extends Scene {
     });
     this.ui.setScore(this.score.getScore());
 
+    // Improve mobile touch behavior: prevent browser scrolling on canvas
+    // and allow one extra pointer for more reliable touch handling.
+    if (this.game && this.game.canvas && this.game.canvas.style) {
+      this.game.canvas.style.touchAction = "none";
+    }
+    this.input.addPointer(1);
+
     // Reposition the UI and board whenever the canvas size changes.
     this.handleResize = (gameSize) => {
       const width = gameSize.width ?? this.scale.width;
       const height = gameSize.height ?? this.scale.height;
 
-      this.ui.layout(width, height);
       this.board.layout(width, height);
+      this.ui.layout(width, height, this.board.state);
     };
 
     // Listen for the first press so we can select the starting cell.
@@ -101,6 +126,7 @@ export class Game extends Scene {
     this.handleResize({ width: this.scale.width, height: this.scale.height });
   }
 
+  // Pause or resume the game.
   togglePauseGame() {
     if (this.isGameOver) return;
 
@@ -111,6 +137,7 @@ export class Game extends Scene {
     }
   }
 
+  // End the round when the timer reaches zero.
   endRound() {
     this.isGameOver = true;
     this.isPaused = false;
@@ -120,6 +147,7 @@ export class Game extends Scene {
     this.ui.showGameOver();
   }
 
+  // Freeze gameplay and show the pause overlay.
   pauseGame() {
     if (this.isGameOver || this.isPaused) return;
 
@@ -131,6 +159,7 @@ export class Game extends Scene {
     this.ui.setFooterText("Game paused");
   }
 
+  // Resume gameplay after a pause.
   resumeGame() {
     if (this.isGameOver || !this.isPaused) return;
 

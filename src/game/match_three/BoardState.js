@@ -82,16 +82,19 @@ export class BoardState {
     };
   }
 
+  // Pick one tile type at random for the starter grid.
   getRandomTileType() {
     // Chooses one tile type at random for the starter board.
     return Math.floor(Math.random() * this.tileTypes);
   }
 
+  // Read the tile value stored in one cell.
   getTile(row, col) {
     // Reads the tile type stored in the board data for one grid position.
     return this.grid[row][col];
   }
 
+  // Build the initial random grid matrix.
   createRandomGrid() {
     // Builds the 8x8 matrix that stores which item appears in each cell.
     const grid = [];
@@ -110,6 +113,7 @@ export class BoardState {
     return grid;
   }
 
+  // Print the current grid for debugging.
   printRandomGrid() {
     // Debug helper for checking the random board data in the console.
     for (let row = 0; row < this.gridSize; row++) {
@@ -124,12 +128,14 @@ export class BoardState {
     }
   }
 
+  // Map a tile type number to the corresponding asset key.
   getJiwKey(tileType) {
     // Maps a tile type number to the matching loaded image key.
     const jiwKeys = ["jiw-0", "jiw-1", "jiw-2", "jiw-3", "jiw-4"];
     return jiwKeys[tileType];
   }
 
+  // Convert screen coordinates into a board cell.
   getCellAtPoint(x, y) {
     // Converts a screen coordinate into a board cell so clicks can be mapped to grid positions.
     const localX = x - this.boardX;
@@ -165,6 +171,7 @@ export class BoardState {
     };
   }
 
+  // Convert a cell index into its top-left world position.
   getCellTopLeft(row, col) {
     // Converts a row and column into the top-left pixel corner of that cell.
     return {
@@ -173,6 +180,7 @@ export class BoardState {
     };
   }
 
+  // Convert a cell index into its center point.
   getCellCenter(row, col) {
     // Converts a row and column into the exact center point of that cell.
     const topLeft = this.getCellTopLeft(row, col);
@@ -183,18 +191,22 @@ export class BoardState {
     };
   }
 
+  // Store the currently selected starting cell.
   setSelectedCell(row, col, tileType) {
     this.selectedCell = { row, col, tileType };
   }
 
+  // Clear the current selection state.
   clearSelectedCell() {
     this.selectedCell = null;
   }
 
+  // Read the current selection state.
   getSelectedCell() {
     return this.selectedCell;
   }
 
+  // Mark a matched path as removed in the grid.
   removeTiles(path) {
     // Mark tiles as removed in the grid
     for (const p of path) {
@@ -202,6 +214,7 @@ export class BoardState {
     }
   }
 
+  // Collapse columns and refill empty cells after a match.
   applyGravity() {
     const changedCells = [];
 

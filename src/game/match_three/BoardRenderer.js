@@ -1,3 +1,5 @@
+import { COLORS } from "./colors.js";
+
 /**
  * BoardRenderer - Visual rendering and sprite management
  * Handles sprite creation, visual effects, animations, and display objects
@@ -7,10 +9,9 @@ export class BoardRenderer {
     this.scene = scene;
     this.boardState = boardState;
 
-    this.lighterPink = 0xf3b5c8;
-    this.darkerPink = 0xef9eb6;
-
-    // Graphics objects for rendering
+    this.boardBackgroundColor = COLORS.board.background;
+    this.cellColor = COLORS.board.cell;
+    this.boardUnderlay = null;
     this.boardBackground = null;
     this.boardGraphics = null;
     this.pathGraphics = null;
@@ -22,10 +23,12 @@ export class BoardRenderer {
     this.scene.scale.on("resize", this.handleResize);
   }
 
+  // Convert a row/col pair into a stable lookup key.
   getCellKey(row, col) {
     return `${row}:${col}`;
   }
 
+  // Create one rendered tile sprite with its base scale.
   createTileEntry(row, col, tileType, x, y) {
     const jiwKey = this.boardState.getJiwKey(tileType);
     const sprite = this.scene.add.image(x, y, jiwKey);
@@ -51,16 +54,23 @@ export class BoardRenderer {
     };
   }
 
+  // Unbind resize listeners and clear the board visuals.
   destroy() {
     this.scene.scale.off("resize", this.handleResize);
     this.clearDisplayObjects();
   }
 
+  // Remove every board display object before rebuilding the layout.
   clearDisplayObjects() {
     // Remove old board visuals before rebuilding the layout on resize.
     if (this.boardBackground) {
       this.boardBackground.destroy();
       this.boardBackground = null;
+    }
+
+    if (this.boardUnderlay) {
+      this.boardUnderlay.destroy();
+      this.boardUnderlay = null;
     }
 
     if (this.boardGraphics) {
@@ -82,6 +92,7 @@ export class BoardRenderer {
     this.tiles = [];
   }
 
+  // Recalculate layout and redraw the board from scratch.
   layout(width = this.scene.scale.width, height = this.scene.scale.height) {
     this.clearDisplayObjects();
 
@@ -93,20 +104,28 @@ export class BoardRenderer {
     this.drawJiwImages();
   }
 
+  // Draw the rounded board frame behind the grid.
   createGridBackground(width) {
-    // Dark panel behind the grid so the board stands out from the background image.
-    this.boardBackground = this.scene.add.rectangle(
-      width / 2,
-      this.boardState.boardY + this.boardState.boardSize / 2,
-      this.boardState.boardSize + 24,
-      this.boardState.boardSize + 24,
-      0x1b1b1b,
-      0.9,
-    );
+    // Pink layered panel behind the grid so the board matches the game theme.
+    const x = this.boardState.boardX - 12;
+    const y = this.boardState.boardY - 12;
+    const size = this.boardState.boardSize + 24;
+    const radius = 14;
 
-    this.boardBackground.setStrokeStyle(4, 0xffffff, 0.18);
+    this.boardUnderlay = this.scene.add.graphics();
+    this.boardUnderlay.fillStyle(this.boardBackgroundColor, 0.42);
+    this.boardUnderlay.fillRoundedRect(x, y + 10, size, size, radius);
+    this.boardUnderlay.lineStyle(3, this.boardBackgroundColor, 0.2);
+    this.boardUnderlay.strokeRoundedRect(x, y + 10, size, size, radius);
+
+    this.boardBackground = this.scene.add.graphics();
+    this.boardBackground.fillStyle(this.boardBackgroundColor, 0.9);
+    this.boardBackground.fillRoundedRect(x, y, size, size, radius);
+    this.boardBackground.lineStyle(4, COLORS.board.gridLine, 0.18);
+    this.boardBackground.strokeRoundedRect(x, y, size, size, radius);
   }
 
+  // Draw the 7x7 grid cells.
   drawGridCells() {
     this.boardGraphics = this.scene.add.graphics();
 
@@ -118,8 +137,7 @@ export class BoardRenderer {
         const y =
           this.boardState.boardY +
           row * (this.boardState.cellSize + this.boardState.gap);
-        const fillColor =
-          (row + col) % 2 === 0 ? this.darkerPink : this.lighterPink;
+        const fillColor = this.cellColor;
 
         this.boardGraphics.fillStyle(fillColor, 1);
         this.boardGraphics.fillRoundedRect(
@@ -129,7 +147,7 @@ export class BoardRenderer {
           this.boardState.cellSize,
           14,
         );
-        this.boardGraphics.lineStyle(2, 0xffffff, 0.15);
+        this.boardGraphics.lineStyle(2, COLORS.board.gridLine, 0.15);
         this.boardGraphics.strokeRoundedRect(
           x,
           y,
@@ -141,6 +159,7 @@ export class BoardRenderer {
     }
   }
 
+  // Create the actual item sprites for every grid cell.
   drawJiwImages() {
     for (let row = 0; row < this.boardState.gridSize; row++) {
       // Keep the tile objects for one row together so selection and cleanup are easier.
@@ -165,11 +184,13 @@ export class BoardRenderer {
     }
   }
 
+  // Look up a rendered tile sprite for a specific cell.
   getTileEntry(row, col) {
     // Returns the render object for a specific cell, or null if it is out of range.
     return this.tiles[row]?.[col] ?? null;
   }
 
+  // Clear the selection highlight from the current start cell.
   clearSelection() {
     // Removes the highlight from the previously selected cell.
     const selectedCell = this.boardState.getSelectedCell();
@@ -188,6 +209,7 @@ export class BoardRenderer {
     this.boardState.clearSelectedCell();
   }
 
+  // Highlight a cell as the start of the current path.
   applySelection(row, col) {
     // Highlights the new cell and stores it as the current starting point.
     const entry = this.getTileEntry(row, col);
@@ -206,6 +228,7 @@ export class BoardRenderer {
     return this.boardState.getSelectedCell();
   }
 
+  // Reset highlight state for every cell in a path.
   clearPathSelections(path) {
     for (const cell of path) {
       const entry = this.getTileEntry(cell.row, cell.col);
@@ -226,7 +249,7 @@ export class BoardRenderer {
     this.pathGraphics.clear();
     if (!path || path.length === 0) return;
 
-    this.pathGraphics.lineStyle(8, 0xffd166, 0.9);
+    this.pathGraphics.lineStyle(8, COLORS.board.path, 0.9);
     const centers = path.map((p) =>
       this.boardState.getCellCenter(p.row, p.col),
     );
@@ -242,13 +265,14 @@ export class BoardRenderer {
     for (const p of path) {
       const entry = this.getTileEntry(p.row, p.col);
       if (entry) {
-        entry.sprite.setTint(0xfff1c8);
+        entry.sprite.setTint(COLORS.board.nodeHighlight);
         entry.sprite.setScale(entry.baseScale * 1.08);
         entry.sprite.setDepth(30);
       }
     }
   }
 
+  // Clear the line/path overlay.
   clearPathVisuals() {
     if (this.pathGraphics) {
       this.pathGraphics.clear();
@@ -266,6 +290,7 @@ export class BoardRenderer {
     }
   }
 
+  // Fade and remove the matching tiles.
   animateRemoval(path) {
     if (!path || path.length === 0) {
       return Promise.resolve();
@@ -309,6 +334,7 @@ export class BoardRenderer {
     });
   }
 
+  // Animate collapsed columns and newly spawned tiles.
   animateGravity(changedCells) {
     if (!changedCells || changedCells.length === 0) {
       return Promise.resolve();

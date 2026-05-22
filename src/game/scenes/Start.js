@@ -8,14 +8,11 @@ export class Start extends Scene {
   preload() {
     this.load.setPath("assets");
 
-    this.load.image("background", "bg.png");
+    this.load.image("background", "phone_background.png");
   }
 
   create() {
-    this.background = this.add
-      .image(0, 0, "background")
-      .setOrigin(0.5)
-      .setAlpha(0.35);
+    this.background = this.add.image(0, 0, "background").setOrigin(0.5);
 
     this.titleText = this.add
       .text(0, 0, "Pangjiw Crush", {
