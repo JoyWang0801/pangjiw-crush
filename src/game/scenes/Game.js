@@ -7,7 +7,6 @@ import { Timer } from "../match_three/Timer";
 
 /*
 TODO List:
-0. 支持触屏
 1. 改暂停的图片
 2. 加个结尾的popup图片 酌情考虑要不要加入rank系统
 3. 结尾的popup加个再来一局按钮可以重新开始游戏
@@ -16,7 +15,6 @@ TODO List:
 6. 美化界面，增加一些粒子特效
 7. responsive design，适配不同屏幕尺寸
 8. 加入彩蛋，比如班戟小时候视频
-9. 制作图片素材
  */
 export class Game extends Scene {
   constructor() {
@@ -29,6 +27,7 @@ export class Game extends Scene {
     // Load assets before create() runs so the scene can safely use them.
     this.load.setPath("assets");
 
+    this.load.image("background", "phone_background.png");
     this.load.image("banner", "banner.png");
     this.load.image("pause_button", "pause_button.png");
     this.load.image("timer", "timer.png");

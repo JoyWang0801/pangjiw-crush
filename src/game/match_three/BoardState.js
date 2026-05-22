@@ -32,12 +32,12 @@ export class BoardState {
     const sidePadding = Math.max(16, Math.floor(width * 0.04));
     // Reserves space above the board for the title and top UI.
     const topSpace = Math.max(
-      72,
+      Math.floor(height * 0.025),
       layoutOptions.topSpace ?? Math.floor(height * 0.16),
     );
     // Reserves space below the board so it does not feel cramped.
     const bottomSpace = Math.max(
-      72,
+      Math.floor(height * 0.04),
       layoutOptions.bottomSpace ?? Math.floor(height * 0.12),
     );
     // Width left for the grid after side padding is removed.

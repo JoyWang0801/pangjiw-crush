@@ -15,7 +15,8 @@ const config = {
     mode: Scale.RESIZE,
     autoCenter: Scale.CENTER_BOTH,
   },
-  scene: [Start, MainGame, Gameover],
+  // scene: [Start, MainGame, Gameover],
+  scene: [MainGame],
 };
 
 const StartGame = (parent) => {

@@ -5,7 +5,7 @@ export class GameUI {
     this.scene = scene;
     this.timer = timer;
     this.onTogglePause = options.onTogglePause || null;
-    this.hudHeightToBoardRatio = options.hudHeightToBoardRatio ?? 0.1;
+    this.hudHeightToBoardRatio = options.hudHeightToBoardRatio ?? 0.35;
 
     this.createBackground();
     this.createBanner();
@@ -194,23 +194,47 @@ export class GameUI {
 
   // Calculate a 3-layer layout so banner/pause, HUD, and board do not overlap.
   computeLayoutMetrics(width, height, boardState = null) {
-    const sidePadding = Math.max(16, Math.floor(width * 0.04));
-    const layerGap = Math.max(10, Math.floor(height * 0.015));
-    const layerTop = Math.max(12, Math.floor(height * 0.02));
+    const sidePadding = Math.floor(width * 0.04);
+    const topPadding = Math.floor(height * 0.02);
     const viewportRatio = height / Math.max(1, width);
+    const headerGapScale = Math.max(1.7, (1 + viewportRatio) * viewportRatio);
+    const headerGap = Math.floor(height * 0.01 * headerGapScale);
+    const hudBoardGapRatio = Math.min(
+      0.015,
+      Math.max(0.008, (width / Math.max(1, height)) * 0.005),
+    );
+    const shortSide = Math.min(width, height);
+    const smallPhoneScale =
+      shortSide <= 390 ? 0.78 : shortSide <= 430 ? 0.86 : 1;
 
     // Keep HUD width equal to board frame width whenever board layout is available.
     const boardPanelWidth = boardState ? boardState.boardSize + 24 : null;
     const hudPanelWidth = boardPanelWidth
       ? boardPanelWidth
-      : Math.min(
-          width - sidePadding * 2,
-          Math.max(320, Math.floor(width * 0.88)),
-        );
-    // Keep the visual proportion, but compress HUD on small phones (e.g. iPhone SE/XR).
-    const shortSide = Math.min(width, height);
-    const smallPhoneScale =
-      shortSide <= 390 ? 0.82 : shortSide <= 430 ? 0.88 : 1;
+      : Math.min(width - sidePadding * 2, Math.floor(width * 0.88));
+    const bannerAspectRatio =
+      this.banner?.width && this.banner?.height
+        ? this.banner.width / this.banner.height
+        : 3.2;
+    const pauseSize = Math.floor(
+      Math.min(height * 0.11, width * 0.12) * smallPhoneScale,
+    );
+    const pauseX = sidePadding + pauseSize / 2;
+    const pauseY = topPadding + pauseSize / 2;
+
+    const maxBannerWidth =
+      width - sidePadding * 2 - pauseSize - Math.floor(width * 0.04);
+    const bannerHeightCap = Math.floor(height * 0.45);
+    const bannerWidthByHeight = Math.floor(bannerHeightCap * bannerAspectRatio);
+    const bannerWidth = Math.min(
+      maxBannerWidth,
+      Math.max(Math.floor(width * 0.34), bannerWidthByHeight),
+    );
+    const bannerHeight = Math.floor(bannerWidth / bannerAspectRatio);
+
+    const layer1Height = Math.max(bannerHeight, pauseSize) + headerGap;
+
+    const hudHeightLimitByBanner = bannerHeight;
     const preferredHudPanelHeight = Math.floor(
       hudPanelWidth * 0.15 * smallPhoneScale,
     );
@@ -226,7 +250,11 @@ export class GameUI {
           Math.floor(boardState.boardSize * this.hudHeightToBoardRatio),
         )
       : baseHudPanelHeight;
-    const hudPanelHeight = Math.min(baseHudPanelHeight, hudHeightLimitByBoard);
+    const hudPanelHeight = Math.min(
+      baseHudPanelHeight,
+      hudHeightLimitByBoard,
+      hudHeightLimitByBanner,
+    );
     const hudSectionWidth = Math.floor(hudPanelWidth / 2);
     const hudIconSize = Math.max(
       36,
@@ -236,64 +264,23 @@ export class GameUI {
         Math.floor(hudSectionWidth * 0.34),
       ),
     );
-    const pauseSize = hudIconSize;
+    const bannerX = width / 2;
+    const bannerY = topPadding + bannerHeight / 2;
 
-    const bannerAspectRatio =
-      this.banner?.width && this.banner?.height
-        ? this.banner.width / this.banner.height
-        : 3.2;
-    const headerGap = Math.max(12, Math.floor(width * 0.02));
-    const pauseXRow = width - sidePadding - pauseSize / 2;
-
-    let bannerWidth = Math.min(
-      Math.max(220, Math.floor(width * 0.46)),
-      Math.floor(width * 0.8),
+    const layer1Bottom = topPadding + layer1Height;
+    const boardSeparation = Math.max(
+      Math.floor(height * (viewportRatio <= 1.4 ? 0.01 : hudBoardGapRatio)),
+      Math.floor(hudPanelHeight * 0.04),
     );
-    const maxBannerWidthForRow = Math.floor(
-      (pauseXRow - pauseSize / 2 - headerGap - width / 2) * 2,
-    );
-
-    let headerMode = "row";
-    if (maxBannerWidthForRow < 180) {
-      headerMode = "stack";
-    } else {
-      bannerWidth = Math.min(bannerWidth, maxBannerWidthForRow);
-    }
-
-    const bannerHeight = Math.floor(bannerWidth / bannerAspectRatio);
-
-    let bannerX = width / 2;
-    let bannerY = 0;
-    let pauseX = pauseXRow;
-    let pauseY = 0;
-    let layer1Height = 0;
-
-    if (headerMode === "row") {
-      const centerY = layerTop + Math.max(bannerHeight, pauseSize) / 2;
-      bannerY = centerY;
-      pauseY = centerY;
-      layer1Height = Math.max(bannerHeight, pauseSize);
-    } else {
-      bannerY = layerTop + bannerHeight / 2;
-      pauseX = width / 2;
-      pauseY = bannerY + bannerHeight / 2 + headerGap + pauseSize / 2;
-      layer1Height = pauseY + pauseSize / 2 - layerTop;
-    }
-
-    const layer1Bottom = layerTop + layer1Height;
-    const hudPanelY = layer1Bottom + layerGap + hudPanelHeight / 2;
+    const boardTopMin =
+      layer1Bottom + headerGap + hudPanelHeight + boardSeparation;
+    const hudPanelY = boardTopMin - boardSeparation - hudPanelHeight / 2;
     const hudBottom = hudPanelY + hudPanelHeight / 2;
-    // Near-square screens need extra clearance so HUD and board frame never touch.
-    const boardSeparation =
-      viewportRatio <= 1.4
-        ? Math.max(20, Math.floor(height * 0.03))
-        : Math.max(12, layerGap);
-    const boardTopMin = hudBottom + boardSeparation;
-    const bottomSpace = Math.max(92, Math.floor(height * 0.14));
+    const bottomSpace = Math.floor(height * 0.14);
 
     this.layerLayout = {
       sidePadding,
-      layerGap,
+      layerGap: headerGap,
       hudPanelWidth,
       hudPanelHeight,
       hudIconSize,
@@ -317,11 +304,11 @@ export class GameUI {
   getBoardLayoutHints(width, height) {
     const metrics =
       this.layerLayout || this.computeLayoutMetrics(width, height);
-    const boardFramePadding = 12;
     return {
-      // Board background expands 12px around the grid, so reserve it in layout hints.
-      topSpace: Math.floor(metrics.boardTopMin + boardFramePadding),
-      bottomSpace: Math.floor(metrics.bottomSpace + boardFramePadding),
+      topSpace: Math.floor(metrics.boardTopMin + metrics.hudPanelHeight * 0.02),
+      bottomSpace: Math.floor(
+        metrics.bottomSpace + metrics.hudPanelHeight * 0.02,
+      ),
     };
   }
 
