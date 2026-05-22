@@ -5,6 +5,7 @@ export class GameUI {
     this.scene = scene;
     this.timer = timer;
     this.onTogglePause = options.onTogglePause || null;
+    this.hudHeightToBoardRatio = options.hudHeightToBoardRatio ?? 0.1;
 
     this.createBackground();
     this.createBanner();
@@ -141,7 +142,7 @@ export class GameUI {
       .setOrigin(0.5);
 
     this.pauseHint = this.scene.add
-      .text(0, 0, "Press the top-left button to continue", {
+      .text(0, 0, "Press the pause button to continue", {
         fontFamily: "Arial",
         fontSize: "20px",
         color: COLORS.ui.footer,
@@ -162,12 +163,14 @@ export class GameUI {
 
   // Reposition the full UI whenever the viewport changes.
   layout(width, height, boardState = null) {
+    const metrics = this.computeLayoutMetrics(width, height, boardState);
+
     if (this.background) {
       this.background.setPosition(width / 2, height / 2);
       this.background.setDisplaySize(width, height);
     }
 
-    this.layoutBanner(width, height);
+    this.layoutBanner(width, height, metrics);
 
     if (this.titleText) {
       const titleY = this.banner
@@ -176,7 +179,7 @@ export class GameUI {
       this.titleText.setPosition(width / 2, titleY);
     }
 
-    this.layoutStatusHud(width, height, boardState);
+    this.layoutStatusHud(width, height, boardState, metrics);
 
     if (this.footerText) {
       this.footerText.setPosition(
@@ -185,31 +188,194 @@ export class GameUI {
       );
     }
 
-    this.layoutPauseButton(width, height, boardState);
+    this.layoutPauseButton(width, height, boardState, metrics);
     this.layoutPauseOverlay(width, height);
   }
 
-  // Draw the score/time card above the board.
-  layoutStatusHud(width, height, boardState = null) {
-    if (!this.hudPanel) return;
+  // Calculate a 3-layer layout so banner/pause, HUD, and board do not overlap.
+  computeLayoutMetrics(width, height, boardState = null) {
+    const sidePadding = Math.max(16, Math.floor(width * 0.04));
+    const layerGap = Math.max(10, Math.floor(height * 0.015));
+    const layerTop = Math.max(12, Math.floor(height * 0.02));
+    const viewportRatio = height / Math.max(1, width);
 
-    const boardWidth = boardState ? boardState.boardSize + 24 : width * 0.92;
-    const panelWidth = Math.min(boardWidth, width - Math.max(32, width * 0.04));
-    const panelHeight = Math.max(104, Math.min(136, Math.floor(height * 0.16)));
-    const panelX = width / 2;
-    const panelY = boardState
-      ? Math.max(112, boardState.boardY - Math.floor(panelHeight * 0.8))
-      : Math.max(112, Math.floor(height * 0.14));
+    // Keep HUD width equal to board frame width whenever board layout is available.
+    const boardPanelWidth = boardState ? boardState.boardSize + 24 : null;
+    const hudPanelWidth = boardPanelWidth
+      ? boardPanelWidth
+      : Math.min(
+          width - sidePadding * 2,
+          Math.max(320, Math.floor(width * 0.88)),
+        );
+    // Keep the visual proportion, but compress HUD on small phones (e.g. iPhone SE/XR).
+    const shortSide = Math.min(width, height);
+    const smallPhoneScale =
+      shortSide <= 390 ? 0.82 : shortSide <= 430 ? 0.88 : 1;
+    const preferredHudPanelHeight = Math.floor(
+      hudPanelWidth * 0.15 * smallPhoneScale,
+    );
+    const minHudHeight = shortSide <= 430 ? 72 : 88;
+    const maxHudHeight = shortSide <= 430 ? 124 : 148;
+    const baseHudPanelHeight = Math.max(
+      minHudHeight,
+      Math.min(maxHudHeight, preferredHudPanelHeight),
+    );
+    const hudHeightLimitByBoard = boardState
+      ? Math.max(
+          72,
+          Math.floor(boardState.boardSize * this.hudHeightToBoardRatio),
+        )
+      : baseHudPanelHeight;
+    const hudPanelHeight = Math.min(baseHudPanelHeight, hudHeightLimitByBoard);
+    const hudSectionWidth = Math.floor(hudPanelWidth / 2);
+    const hudIconSize = Math.max(
+      36,
+      Math.min(
+        84,
+        Math.floor(hudPanelHeight * 0.58),
+        Math.floor(hudSectionWidth * 0.34),
+      ),
+    );
+    const pauseSize = hudIconSize;
+
+    const bannerAspectRatio =
+      this.banner?.width && this.banner?.height
+        ? this.banner.width / this.banner.height
+        : 3.2;
+    const headerGap = Math.max(12, Math.floor(width * 0.02));
+    const pauseXRow = width - sidePadding - pauseSize / 2;
+
+    let bannerWidth = Math.min(
+      Math.max(220, Math.floor(width * 0.46)),
+      Math.floor(width * 0.8),
+    );
+    const maxBannerWidthForRow = Math.floor(
+      (pauseXRow - pauseSize / 2 - headerGap - width / 2) * 2,
+    );
+
+    let headerMode = "row";
+    if (maxBannerWidthForRow < 180) {
+      headerMode = "stack";
+    } else {
+      bannerWidth = Math.min(bannerWidth, maxBannerWidthForRow);
+    }
+
+    const bannerHeight = Math.floor(bannerWidth / bannerAspectRatio);
+
+    let bannerX = width / 2;
+    let bannerY = 0;
+    let pauseX = pauseXRow;
+    let pauseY = 0;
+    let layer1Height = 0;
+
+    if (headerMode === "row") {
+      const centerY = layerTop + Math.max(bannerHeight, pauseSize) / 2;
+      bannerY = centerY;
+      pauseY = centerY;
+      layer1Height = Math.max(bannerHeight, pauseSize);
+    } else {
+      bannerY = layerTop + bannerHeight / 2;
+      pauseX = width / 2;
+      pauseY = bannerY + bannerHeight / 2 + headerGap + pauseSize / 2;
+      layer1Height = pauseY + pauseSize / 2 - layerTop;
+    }
+
+    const layer1Bottom = layerTop + layer1Height;
+    const hudPanelY = layer1Bottom + layerGap + hudPanelHeight / 2;
+    const hudBottom = hudPanelY + hudPanelHeight / 2;
+    // Near-square screens need extra clearance so HUD and board frame never touch.
+    const boardSeparation =
+      viewportRatio <= 1.4
+        ? Math.max(20, Math.floor(height * 0.03))
+        : Math.max(12, layerGap);
+    const boardTopMin = hudBottom + boardSeparation;
+    const bottomSpace = Math.max(92, Math.floor(height * 0.14));
+
+    this.layerLayout = {
+      sidePadding,
+      layerGap,
+      hudPanelWidth,
+      hudPanelHeight,
+      hudIconSize,
+      pauseSize,
+      bannerX,
+      bannerY,
+      bannerWidth,
+      bannerHeight,
+      pauseX,
+      pauseY,
+      hudPanelX: width / 2,
+      hudPanelY,
+      boardTopMin,
+      bottomSpace,
+    };
+
+    return this.layerLayout;
+  }
+
+  // Expose spacing hints so board layout can stay below layer 1+2.
+  getBoardLayoutHints(width, height) {
+    const metrics =
+      this.layerLayout || this.computeLayoutMetrics(width, height);
+    const boardFramePadding = 12;
+    return {
+      // Board background expands 12px around the grid, so reserve it in layout hints.
+      topSpace: Math.floor(metrics.boardTopMin + boardFramePadding),
+      bottomSpace: Math.floor(metrics.bottomSpace + boardFramePadding),
+    };
+  }
+
+  // Draw the score/time card above the board.
+  layoutStatusHud(width, height, boardState = null, metrics = null) {
+    if (!this.hudPanel) return;
+    const layer = metrics || this.computeLayoutMetrics(width, height);
+    const panelWidth = layer.hudPanelWidth;
+    const panelHeight = layer.hudPanelHeight;
+    const panelX = layer.hudPanelX;
+    const panelY = layer.hudPanelY;
     const leftEdge = panelX - panelWidth / 2;
-    const rightEdge = panelX + panelWidth / 2;
-    const iconSize = Math.max(56, Math.min(86, Math.floor(panelHeight * 0.62)));
-    const innerPadding = Math.max(22, Math.floor(panelWidth * 0.06));
-    const leftSectionX = leftEdge + innerPadding;
-    const rightSectionX = panelX + innerPadding;
-    const labelOffsetY = -18;
-    const valueOffsetY = 20;
-    const dividerX = panelX;
-    const dividerHeight = panelHeight * 0.42;
+    const sectionWidth = panelWidth / 2;
+    const sectionPadding = Math.max(12, Math.floor(sectionWidth * 0.08));
+    const textGap = Math.max(8, Math.floor(panelWidth * 0.02));
+    const iconSize = Math.max(
+      36,
+      Math.min(
+        layer.hudIconSize,
+        Math.floor(panelHeight * 0.58),
+        Math.floor(sectionWidth * 0.34),
+      ),
+    );
+    const maxTextWidth = Math.max(
+      38,
+      Math.floor(sectionWidth - sectionPadding * 2 - iconSize - textGap),
+    );
+
+    const labelFontSize = Math.max(
+      13,
+      Math.min(22, Math.floor(panelHeight * 0.2)),
+    );
+    const valueFontSize = Math.max(
+      16,
+      Math.min(32, Math.floor(panelHeight * 0.28)),
+    );
+    const labelOffsetY = -Math.floor(panelHeight * 0.16);
+    const valueOffsetY = Math.floor(panelHeight * 0.18);
+
+    const fitFontToWidth = (textObject, preferredSize, minSize, widthLimit) => {
+      let size = preferredSize;
+      textObject.setFontSize(size);
+      while (size > minSize && textObject.width > widthLimit) {
+        size -= 1;
+        textObject.setFontSize(size);
+      }
+    };
+
+    fitFontToWidth(this.scoreLabelText, labelFontSize, 12, maxTextWidth);
+    fitFontToWidth(this.timerLabelText, labelFontSize, 12, maxTextWidth);
+    fitFontToWidth(this.scoreText, valueFontSize, 18, maxTextWidth);
+    if (this.timer?.text) {
+      fitFontToWidth(this.timer.text, valueFontSize, 18, maxTextWidth);
+    }
 
     this.hudPanel.clear();
     this.hudPanel.fillStyle(COLORS.ui.cardBackground, 0.96);
@@ -229,26 +395,29 @@ export class GameUI {
       28,
     );
 
+    const leftSectionX = leftEdge + sectionPadding;
+    const rightSectionX = panelX + sectionPadding;
+
     this.scoreIcon.setDisplaySize(iconSize, iconSize);
     this.scoreIcon.setPosition(leftSectionX + iconSize / 2, panelY);
 
     this.scoreLabelText.setPosition(
-      leftSectionX + iconSize + 16,
+      leftSectionX + iconSize + textGap,
       panelY + labelOffsetY,
     );
     this.scoreText.setPosition(
-      leftSectionX + iconSize + 16,
+      leftSectionX + iconSize + textGap,
       panelY + valueOffsetY,
     );
 
-    this.hudDivider.setPosition(dividerX, panelY);
-    this.hudDivider.setSize(2, dividerHeight);
+    this.hudDivider.setPosition(panelX, panelY);
+    this.hudDivider.setSize(2, panelHeight * 0.42);
 
     this.timerIcon.setDisplaySize(iconSize, iconSize);
     this.timerIcon.setPosition(rightSectionX + iconSize / 2, panelY);
 
     this.timerLabelText.setPosition(
-      rightSectionX + iconSize + 16,
+      rightSectionX + iconSize + textGap,
       panelY + labelOffsetY,
     );
 
@@ -256,50 +425,30 @@ export class GameUI {
       this.timer.layout(
         width,
         height,
-        rightSectionX + iconSize + 16,
+        rightSectionX + iconSize + textGap,
         panelY + valueOffsetY,
       );
     }
   }
 
   // Size and place the banner artwork.
-  layoutBanner(width, height) {
+  layoutBanner(width, height, metrics = null) {
     if (!this.banner) return;
-
-    const maxBannerWidth = width * 0.8;
-    const targetBannerWidth = Math.min(
-      Math.max(240, width * 0.46),
-      maxBannerWidth,
-    );
-    const bannerAspectRatio = this.banner.width / this.banner.height;
-    const targetBannerHeight = targetBannerWidth / bannerAspectRatio;
-
-    this.banner.setPosition(width / 2, Math.max(40, height * 0.055));
-    this.banner.setDisplaySize(targetBannerWidth, targetBannerHeight);
+    const layer = metrics || this.computeLayoutMetrics(width, height);
+    this.banner.setPosition(layer.bannerX, layer.bannerY);
+    this.banner.setDisplaySize(layer.bannerWidth, layer.bannerHeight);
   }
 
   // Size and place the pause button.
-  layoutPauseButton(width, height, boardState = null) {
+  layoutPauseButton(width, height, boardState = null, metrics = null) {
     if (!this.pauseButton) return;
+    const layer = metrics || this.computeLayoutMetrics(width, height);
+    const buttonSize = layer.pauseSize;
 
-    const buttonHeight = Math.min(
-      Math.max(48, Math.min(width, height) * 0.085),
-      96,
-    );
-    const buttonAspectRatio =
-      this.pauseButtonImage.width / this.pauseButtonImage.height;
-    const buttonWidth = buttonHeight * buttonAspectRatio;
-    const boardLeft = boardState
-      ? boardState.boardX - 12
-      : Math.max(18, width * 0.025);
-
-    this.pauseButton.setPosition(
-      boardLeft + buttonWidth / 2,
-      Math.max(18, height * 0.03),
-    );
+    this.pauseButton.setPosition(layer.pauseX, layer.pauseY);
 
     if (this.pauseButtonImage) {
-      this.pauseButtonImage.setDisplaySize(buttonWidth, buttonHeight);
+      this.pauseButtonImage.setDisplaySize(buttonSize, buttonSize);
     }
   }
 

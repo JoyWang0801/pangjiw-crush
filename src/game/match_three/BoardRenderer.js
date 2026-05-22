@@ -93,11 +93,15 @@ export class BoardRenderer {
   }
 
   // Recalculate layout and redraw the board from scratch.
-  layout(width = this.scene.scale.width, height = this.scene.scale.height) {
+  layout(
+    width = this.scene.scale.width,
+    height = this.scene.scale.height,
+    layoutOptions = {},
+  ) {
     this.clearDisplayObjects();
 
     // Update boardState layout parameters
-    this.boardState.calculateLayout(width, height);
+    this.boardState.calculateLayout(width, height, layoutOptions);
 
     this.createGridBackground(width);
     this.drawGridCells();
@@ -107,17 +111,13 @@ export class BoardRenderer {
   // Draw the rounded board frame behind the grid.
   createGridBackground(width) {
     // Pink layered panel behind the grid so the board matches the game theme.
-    const x = this.boardState.boardX - 12;
-    const y = this.boardState.boardY - 12;
-    const size = this.boardState.boardSize + 24;
+    console.log("Creating board background with width:", width);
+    const x = this.boardState.boardX - width * 0.015;
+    const y = this.boardState.boardY - width * 0.015;
+    const size = this.boardState.boardSize + width * 0.03;
     const radius = 14;
 
-    this.boardUnderlay = this.scene.add.graphics();
-    this.boardUnderlay.fillStyle(this.boardBackgroundColor, 0.42);
-    this.boardUnderlay.fillRoundedRect(x, y + 10, size, size, radius);
-    this.boardUnderlay.lineStyle(3, this.boardBackgroundColor, 0.2);
-    this.boardUnderlay.strokeRoundedRect(x, y + 10, size, size, radius);
-
+    // Single-layer rounded panel behind the grid (removed underlay shadow)
     this.boardBackground = this.scene.add.graphics();
     this.boardBackground.fillStyle(this.boardBackgroundColor, 0.9);
     this.boardBackground.fillRoundedRect(x, y, size, size, radius);

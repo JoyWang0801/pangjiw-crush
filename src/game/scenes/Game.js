@@ -53,6 +53,7 @@ export class Game extends Scene {
     this.board = new Board(this, this.connectSystem, this.score, this.timer);
     this.ui = new GameUI(this, this.timer, {
       onTogglePause: () => this.togglePauseGame(),
+      // hudHeightToBoardRatio: 0.15,
     });
     this.ui.setScore(this.score.getScore());
 
@@ -68,7 +69,11 @@ export class Game extends Scene {
       const width = gameSize.width ?? this.scale.width;
       const height = gameSize.height ?? this.scale.height;
 
-      this.board.layout(width, height);
+      // First pass computes UI layer heights; board then uses reserved top space.
+      this.ui.layout(width, height);
+      const layoutHints = this.ui.getBoardLayoutHints(width, height);
+
+      this.board.layout(width, height, layoutHints);
       this.ui.layout(width, height, this.board.state);
     };
 

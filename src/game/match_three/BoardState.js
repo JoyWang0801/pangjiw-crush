@@ -27,13 +27,19 @@ export class BoardState {
    * Calculate layout parameters based on viewport dimensions
    * Returns layout info for use by renderer
    */
-  calculateLayout(width, height) {
+  calculateLayout(width, height, layoutOptions = {}) {
     // Keeps the board away from the left and right edges on all screens.
     const sidePadding = Math.max(16, Math.floor(width * 0.04));
     // Reserves space above the board for the title and top UI.
-    const topSpace = Math.max(72, Math.floor(height * 0.16));
+    const topSpace = Math.max(
+      72,
+      layoutOptions.topSpace ?? Math.floor(height * 0.16),
+    );
     // Reserves space below the board so it does not feel cramped.
-    const bottomSpace = Math.max(72, Math.floor(height * 0.12));
+    const bottomSpace = Math.max(
+      72,
+      layoutOptions.bottomSpace ?? Math.floor(height * 0.12),
+    );
     // Width left for the grid after side padding is removed.
     const availableWidth = Math.max(0, width - sidePadding * 2);
     // Height left for the grid after top and bottom spacing is removed.
@@ -59,6 +65,12 @@ export class BoardState {
       this.minCellSize,
       Math.min(this.maxCellSize, maxCellByWidth, maxCellByHeight),
     );
+
+    // If reserved spaces are tight, allow smaller cells to keep board below the HUD.
+    const sizeLimit = Math.min(maxCellByWidth, maxCellByHeight);
+    if (sizeLimit < this.cellSize) {
+      this.cellSize = Math.max(14, Math.min(this.maxCellSize, sizeLimit));
+    }
     // Total pixel size of the full 8x8 board including gaps.
     this.boardSize =
       this.gridSize * this.cellSize + (this.gridSize - 1) * this.gap;

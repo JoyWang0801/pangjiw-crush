@@ -29,8 +29,8 @@ export class Board {
   }
 
   // Rebuild the board for the current viewport.
-  layout(width, height) {
-    this.renderer.layout(width, height);
+  layout(width, height, layoutOptions = {}) {
+    this.renderer.layout(width, height, layoutOptions);
   }
 
   // Expose commonly used methods for convenience
