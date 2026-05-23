@@ -108,7 +108,6 @@ export class Game extends Scene {
       if (this.isGameOver || this.isPaused) return;
 
       this.board.finishPath();
-      this.ui.setFooterText("Click one item to select a starting cell");
     });
 
     // Clean up the resize listener when the scene closes.
@@ -156,7 +155,6 @@ export class Game extends Scene {
     this.board.clearSelection();
     this.board.renderer.clearPathVisuals();
     this.ui.setPaused(true);
-    this.ui.setFooterText("Game paused");
   }
 
   // Resume gameplay after a pause.
@@ -166,6 +164,5 @@ export class Game extends Scene {
     this.isPaused = false;
     this.timer.resume();
     this.ui.setPaused(false);
-    this.ui.setFooterText("Click one item to select a starting cell");
   }
 }

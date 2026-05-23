@@ -160,12 +160,41 @@ export class GameUI {
   layout(width, height, boardState = null) {
     const metrics = this.computeLayoutMetrics(width, height, boardState);
 
+    // If a boardState is provided and already has layout info, make the HUD
+    // match the board width and stick it directly above the board.
+    let hudMetrics = metrics;
+    if (boardState && boardState.boardSize && boardState.boardSize > 0) {
+      const panelWidth = Math.max(120, boardState.boardSize + 24);
+      const panelHeight = Math.max(
+        64,
+        Math.min(metrics.hudPanelHeight, Math.floor(panelWidth * 0.14)),
+      );
+      const panelX = boardState.boardX + boardState.boardSize / 2;
+      const gap = boardState.gap ?? 8;
+      // Position HUD relative to the board background (BoardRenderer adds
+      // a horizontal padding of width * 0.015 around the grid). Use the
+      // board background top and keep a vertical gap equal to the grid gap.
+      const boardBgPad = Math.floor(width * 0.015);
+      const boardBackgroundTop = Math.max(0, boardState.boardY - boardBgPad);
+      const panelY = Math.max(0, boardBackgroundTop - panelHeight / 2 - gap);
+
+      hudMetrics = Object.assign({}, metrics, {
+        hudPanelWidth: panelWidth,
+        hudPanelHeight: panelHeight,
+        hudPanelX: panelX,
+        hudPanelY: panelY,
+      });
+    }
+
+    // (Debug overlay removed)
+
     if (this.background) {
       this.background.setPosition(width / 2, height / 2);
       this.background.setDisplaySize(width, height);
     }
 
-    this.layoutBanner(width, height, metrics);
+    // Position banner using hudMetrics so it can sit directly above the HUD.
+    this.layoutBanner(width, height, hudMetrics);
 
     if (this.titleText) {
       const titleY = this.banner
@@ -174,7 +203,7 @@ export class GameUI {
       this.titleText.setPosition(width / 2, titleY);
     }
 
-    this.layoutStatusHud(width, height, boardState, metrics);
+    this.layoutStatusHud(width, height, boardState, hudMetrics);
 
     if (this.footerText) {
       this.footerText.setPosition(
@@ -211,21 +240,74 @@ export class GameUI {
       this.banner?.width && this.banner?.height
         ? this.banner.width / this.banner.height
         : 3.2;
-    const pauseSize = Math.floor(
-      Math.min(height * 0.11, width * 0.12) * smallPhoneScale,
-    );
+    // Make pause button take ~20% of viewport width (capped by phone scale)
+    const pauseSize = Math.max(40, Math.floor(width * 0.15 * smallPhoneScale));
     const pauseX = sidePadding + pauseSize / 2;
     const pauseY = topPadding + pauseSize / 2;
 
-    const maxBannerWidth =
-      width - sidePadding * 2 - pauseSize - Math.floor(width * 0.04);
     const bannerHeightCap = Math.floor(height * 0.45);
     const bannerWidthByHeight = Math.floor(bannerHeightCap * bannerAspectRatio);
-    const bannerWidth = Math.min(
-      maxBannerWidth,
-      Math.max(Math.floor(width * 0.34), bannerWidthByHeight),
+
+    // Compute two candidate max widths: one that reserves space for the pause
+    // button, and one that does not. We'll decide based on whether the pause
+    // button vertically overlaps the banner area.
+    const maxBannerWidthWithPause =
+      width - sidePadding * 2 - pauseSize - Math.floor(width * 0.04);
+    const maxBannerWidthNoPause =
+      width - sidePadding * 2 - Math.floor(width * 0.04);
+
+    // Preferred width fraction of viewport
+    const preferredBannerWidth = Math.floor(width * 0.8);
+
+    // Candidate if we ignore pause button
+    let bannerWidthNoPause = Math.min(
+      maxBannerWidthNoPause,
+      preferredBannerWidth,
     );
-    const bannerHeight = Math.floor(bannerWidth / bannerAspectRatio);
+    let bannerHeightNoPause = Math.floor(
+      bannerWidthNoPause / bannerAspectRatio,
+    );
+    if (bannerHeightNoPause > bannerHeightCap) {
+      bannerHeightNoPause = bannerHeightCap;
+      bannerWidthNoPause = Math.floor(bannerHeightNoPause * bannerAspectRatio);
+    }
+
+    // Candidate if we reserve space for the pause button
+    let bannerWidthWithPause = Math.min(
+      maxBannerWidthWithPause,
+      preferredBannerWidth,
+    );
+    let bannerHeightWithPause = Math.floor(
+      bannerWidthWithPause / bannerAspectRatio,
+    );
+    if (bannerHeightWithPause > bannerHeightCap) {
+      bannerHeightWithPause = bannerHeightCap;
+      bannerWidthWithPause = Math.floor(
+        bannerHeightWithPause * bannerAspectRatio,
+      );
+    }
+
+    // Decide which candidate to use: if pause button does NOT vertically
+    // overlap the banner's vertical area when using the NoPause candidate,
+    // then allow the larger NoPause size; otherwise fall back to WithPause.
+    const pauseTop = pauseY - pauseSize / 2;
+    const pauseBottom = pauseY + pauseSize / 2;
+
+    // Banner centered Y if placed at top area (before any HUD adjustments)
+    const bannerYCandidate = topPadding + Math.floor(bannerHeightNoPause / 2);
+    const bannerTop = bannerYCandidate - bannerHeightNoPause / 2;
+    const bannerBottom = bannerYCandidate + bannerHeightNoPause / 2;
+
+    let bannerWidth = bannerWidthWithPause;
+    let bannerHeight = bannerHeightWithPause;
+
+    const verticallyOverlap = !(
+      pauseBottom < bannerTop || pauseTop > bannerBottom
+    );
+    if (!verticallyOverlap) {
+      bannerWidth = bannerWidthNoPause;
+      bannerHeight = bannerHeightNoPause;
+    }
 
     const layer1Height = Math.max(bannerHeight, pauseSize) + headerGap;
 
@@ -299,8 +381,14 @@ export class GameUI {
   getBoardLayoutHints(width, height) {
     const metrics =
       this.layerLayout || this.computeLayoutMetrics(width, height);
+    // Reduce the reserved top space so HUD can stick to the board more tightly.
+    const top = Math.max(
+      0,
+      Math.floor(metrics.boardTopMin - metrics.hudPanelHeight * 0.5),
+    );
     return {
-      topSpace: Math.floor(metrics.boardTopMin + metrics.hudPanelHeight * 0.02),
+      // Keep bottomSpace as before
+      topSpace: top,
       bottomSpace: Math.floor(
         metrics.bottomSpace + metrics.hudPanelHeight * 0.02,
       ),
@@ -417,7 +505,22 @@ export class GameUI {
   layoutBanner(width, height, metrics = null) {
     if (!this.banner) return;
     const layer = metrics || this.computeLayoutMetrics(width, height);
-    this.banner.setPosition(layer.bannerX, layer.bannerY);
+    // If HUD metrics are present, place banner directly above the HUD with a small gap.
+    const gap = Math.max(8, Math.floor((layer.layerGap ?? 12) * 0.5));
+    let bannerY = layer.bannerY;
+    if (layer.hudPanelY && layer.hudPanelHeight) {
+      bannerY = Math.max(
+        Math.floor(
+          layer.hudPanelY -
+            layer.hudPanelHeight / 2 -
+            layer.bannerHeight / 2 -
+            gap,
+        ),
+        layer.bannerY,
+      );
+    }
+
+    this.banner.setPosition(layer.bannerX, bannerY);
     this.banner.setDisplaySize(layer.bannerWidth, layer.bannerHeight);
   }
 

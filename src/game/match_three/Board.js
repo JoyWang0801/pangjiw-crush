@@ -112,8 +112,8 @@ export class Board {
         if (this.scene.ui && this.scoreSystem) {
           this.scene.ui.setScore(this.scoreSystem.getScore());
         }
-        if (this.timer && path.length > 4) {
-          this.timer.addTime(Math.min(8, Math.floor(path.length * 1.2)));
+        if (this.timer && path.length > 5) {
+          this.timer.addTime(Math.min(5, Math.floor(path.length * 1.2)));
         }
 
         // Animate falling tiles and new tiles from the top
